@@ -28,9 +28,9 @@ straight into Google Sheets. Everything runs in the browser: nothing is uploaded
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # unit tests (synthetic grids, numbering, export)
-npm run test:e2e   # browser tests with Playwright against real PDFs
-npm run build      # static site in dist/
+npm test             # unit tests (synthetic grids, numbering, export)
+npm run test:golden  # golden tests: real PDFs through the app in headless Chromium
+npm run build        # static site in dist/
 ```
 
 The OCR engine (Tesseract worker, WASM core, English model) is copied from
@@ -38,10 +38,11 @@ The OCR engine (Tesseract worker, WASM core, English model) is copied from
 `build` run automatically, so the site is fully self-hosted. OCR is only
 downloaded the first time a grid needs it.
 
-`test/fixtures/make_fixtures.py` (needs `reportlab`) regenerates the synthetic
-vector PDF. The browser tests also run a real raster puzzle (old-style
-figures, circled cells) when `GRIDDY_SAMPLE_PDF` points to it, and skip it
-otherwise.
+Golden tests live in `test/golden/`: each PDF has a YAML config (page,
+corners or a rough selection, size, options) and golden copies of the
+clipboard output. See [test/golden/README.md](test/golden/README.md) for how to
+add a case, including `scripts/sanitize_pdf.py`, which makes a shareable copy
+of a puzzle PDF (keeps the grid, replaces all other text with lorem ipsum).
 
 ### Deploying
 

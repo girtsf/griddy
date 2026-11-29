@@ -1,0 +1,8 @@
+# Same grid as vector.yaml with standard numbering derived from the black
+# squares, and an empty black-cell marker.
+file: vector.pdf
+page: 2
+select: [119, 114, 494, 488]
+numbers: standard
+black_text: ''
+shade_circles: false

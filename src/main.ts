@@ -56,6 +56,7 @@ interface Result {
   /** Raw OCR readings (before glyph consensus), for debugging. */
   ocrRaw?: Map<string, NumberReading>;
   ocrRunning: boolean;
+  ocrFailed?: boolean;
 }
 
 interface Edit {
@@ -751,8 +752,11 @@ function setSize(rows: number, cols: number) {
 }
 
 let analysisTimer = 0;
+/** True from scheduling an analysis until it has finished (or failed). */
+let analysisPending = false;
 function scheduleAnalysis(delay: number) {
   clearTimeout(analysisTimer);
+  analysisPending = true;
   state.gen++;
   analysisTimer = window.setTimeout(runAnalysis, delay);
 }
@@ -760,7 +764,10 @@ function scheduleAnalysis(delay: number) {
 async function runAnalysis() {
   const src = state.src;
   const quad = state.quad;
-  if (!src || !quad) return;
+  if (!src || !quad) {
+    analysisPending = false;
+    return;
+  }
   const gen = ++state.gen;
   updateControls();
   setStatus('Analyzing grid…');
@@ -780,6 +787,8 @@ async function runAnalysis() {
   } catch (e) {
     console.error(e);
     if (gen === state.gen) setStatus(`Analysis failed: ${(e as Error).message}`, true);
+  } finally {
+    if (gen === state.gen) analysisPending = false;
   }
 }
 
@@ -831,6 +840,7 @@ async function maybeRunOcr() {
     );
   } catch (e) {
     console.error(e);
+    res.ocrFailed = true;
     if (gen === state.gen) setStatus(`OCR failed: ${(e as Error).message}`, true);
   } finally {
     res.ocrRunning = false;
@@ -1071,13 +1081,79 @@ copyBtn.addEventListener('click', async () => {
   }
 });
 
-// Expose a tiny hook for automated tests and debugging.
+// ---------------------------------------------------------------------------
+// Test / debugging hooks
+
+/** True once the current selection is fully analysed (numbers included). */
+function isSettled(): boolean {
+  if (!state.quad || analysisPending) return false;
+  const res = state.result;
+  if (!res) return true; // Analysis failed; the status line says why.
+  if (res.quad !== state.quad || res.analysis.rows !== state.rows || res.analysis.cols !== state.cols) return false;
+  if (res.ocrRunning) return false;
+  return numberSource() !== 'ocr' || !!res.ocr || !!res.ocrFailed;
+}
+
+const pageToWork = (p: Point): Point => ({ x: p.x * state.src!.workScale, y: p.y * state.src!.workScale });
+const workToPage = (p: Point): Point => ({ x: p.x / state.src!.workScale, y: p.y / state.src!.workScale });
+
+/** Uses exact corners (page units, TL/TR/BR/BL) without snapping. */
+function setCorners(corners: Point[], detect: boolean) {
+  if (!state.src) return;
+  state.quad = corners.map(pageToWork) as Quad;
+  state.edits.clear();
+  state.selected = null;
+  if (detect) detectSize();
+  else scheduleAnalysis(0);
+  zoomToGrid();
+}
+
+/** The current setup as a golden-test config (see test/golden/README.md). */
+function exportCase(): string {
+  if (!state.src || !state.quad || !state.doc) return '# Open a file and select a grid first.';
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const names = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+  const corners = state.quad.map(workToPage).map((p, i) => `  - [${r2(p.x)}, ${r2(p.y)}]  # ${names[i]}`);
+  const lines = [
+    '# Griddy golden test case. Coordinates are PDF points (image pixels for',
+    '# images) from the top-left of the page.',
+    `file: ${JSON.stringify(state.doc.name)}`,
+    `page: ${state.page}`,
+    'corners:',
+    ...corners,
+    `rows: ${state.rows}`,
+    `cols: ${state.cols}`,
+    `numbers: ${numMode.value}`,
+    `detect_black: ${blackChk.checked}`,
+    `black_text: ${JSON.stringify(blackText.value || '#')}`,
+    `shade_circles: ${shadeCircles.checked}`,
+  ];
+  if (state.edits.size) lines.push('# Note: manual edits in the preview are not part of the test case.');
+  return lines.join('\n') + '\n';
+}
+
 (window as unknown as { griddy: unknown }).griddy = {
   state,
   newSelection: (q: Quad) => newSelection(q),
+  setCorners,
   effectiveCells,
+  isSettled,
+  exportCase,
   workToScreen: toScreen,
+  pageToScreen: (p: Point) => toScreen(pageToWork(p)),
 };
+
+// With ?debug in the URL, offer the current setup as a test-case config.
+if (new URLSearchParams(location.search).has('debug')) {
+  const b = document.createElement('button');
+  b.className = 'btn small';
+  b.textContent = 'Copy test case YAML';
+  b.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(exportCase());
+    showToast('Test case YAML copied');
+  });
+  copyBtn.after(b);
+}
 
 updateControls();
 drawCornerZooms();

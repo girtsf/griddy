@@ -1,0 +1,4 @@
+# Vector grid with real-text clue numbers (from make_vector.py). Page 1 is a
+# text-only page, the grid is on page 2. Numbers come from the text layer.
+page: 2
+select: [119, 114, 494, 488]

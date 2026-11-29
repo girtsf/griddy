@@ -2,3 +2,4 @@ node_modules/
 dist/
 public/vendor/
 *.log
+test/golden/.out/

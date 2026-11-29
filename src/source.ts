@@ -17,6 +17,8 @@ export interface TextNumber {
  * `canvas`, a moderately high-resolution render used for display and snapping.
  */
 export interface PageSource {
+  /** Work pixels per page unit (PDF points for PDFs, image pixels for images). */
+  workScale: number;
   canvas: HTMLCanvasElement;
   gray: Gray;
   /**
@@ -80,6 +82,7 @@ export async function loadPdf(name: string, data: ArrayBuffer): Promise<Doc> {
       const gray = canvasGray(canvas);
       let text: Promise<TextNumber[]> | null = null;
       return {
+        workScale,
         canvas,
         gray,
         async hiRes(quad, rows, cols, cellPx) {
@@ -139,6 +142,7 @@ export async function loadImage(name: string, blob: Blob): Promise<Doc> {
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   const gray = canvasGray(canvas);
   const source: PageSource = {
+    workScale: scale,
     canvas,
     gray,
     async hiRes(quad) {

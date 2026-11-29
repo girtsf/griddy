@@ -1,0 +1,12 @@
+# Same grid as vector.yaml, but numbers are read with OCR instead of the
+# text layer. Uses exact corners (no snapping) and an explicit size.
+file: vector.pdf
+page: 2
+corners:
+  - [125, 119]  # top-left
+  - [487, 119]  # top-right
+  - [487, 481]  # bottom-right
+  - [125, 481]  # bottom-left
+rows: 15
+cols: 15
+numbers: ocr

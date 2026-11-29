@@ -1,8 +1,9 @@
-"""Generates synthetic crossword PDFs for end-to-end tests.
+"""Generates vector.pdf for the golden tests (needs reportlab).
 
-vector.pdf  - 2 pages: page 1 is text only, page 2 has a 15x15 vector grid
-              with standard numbering as real text (text layer present).
-Also writes the expected TSV (black cells as '#').
+2 pages: page 1 is text only, page 2 has a 15x15 vector grid with standard
+numbering as real text (so the PDF has a text layer).
+
+  python3 test/golden/make_vector.py test/golden
 """
 import random
 import sys
@@ -65,7 +66,5 @@ for i in range(12):
 pdf.showPage()
 pdf.save()
 
-with open(f'{out}/vector.expected.tsv', 'w') as f:
-    f.write('\n'.join('\t'.join('#' if black[r][c] else nums[r][c] for c in range(N)) for r in range(N)))
 # Grid rectangle in PDF points (top-left origin) for the test's rough selection.
 print(f'grid_pt {x0} {H - y0} {x0 + N * cell} {H - y0 + N * cell}')
