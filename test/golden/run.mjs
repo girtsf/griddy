@@ -115,6 +115,12 @@ async function runCase(browser, url, { name, cfg, file }) {
       for (const item of await navigator.clipboard.read()) {
         for (const t of item.types) out[t] = await (await item.getType(t)).text();
       }
+      // Browsers wrap clipboard HTML differently (<meta>, <html><body>, comments);
+      // re-parse it and keep just the table so goldens are browser-independent.
+      if (out['text/html']) {
+        const table = new DOMParser().parseFromString(out['text/html'], 'text/html').querySelector('table');
+        out['text/html'] = table ? table.outerHTML : out['text/html'];
+      }
       return out;
     });
     const tsv = normalizeTsv(clip['text/plain'] ?? '');
