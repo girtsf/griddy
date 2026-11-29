@@ -1,0 +1,35 @@
+{
+  "name": "griddy",
+  "version": "1.0.0",
+  "description": "Turn crossword grids in PDFs into spreadsheet-ready cells, entirely in the browser",
+  "scripts": {
+    "vendor": "node scripts/copy-vendor.mjs",
+    "predev": "npm run vendor",
+    "dev": "vite",
+    "prebuild": "npm run vendor",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.ts",
+    "test:e2e": "node test/e2e/all.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/girtsf/griddy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/girtsf/griddy/issues"
+  },
+  "homepage": "https://github.com/girtsf/griddy#readme",
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "type": "module",
+  "private": true
+}
