@@ -540,6 +540,154 @@ export function analyzeCells(
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Barred grids: thick lines between some cells.
+
+export interface Bars {
+  /** right[r][c]: thick bar between cells (r, c) and (r, c + 1). Last column is always false. */
+  right: boolean[][];
+  /** bottom[r][c]: thick bar between cells (r, c) and (r + 1, c). Last row is always false. */
+  bottom: boolean[][];
+  /** Measured line thickness (px) of each interior edge; NaN where not measured. */
+  rightPx: number[][];
+  bottomPx: number[][];
+}
+
+/** Paper and ink grey levels of the grid image. */
+function paperInk(g: Gray): { paper: number; ink: number } {
+  const hist = new Array<number>(256).fill(0);
+  for (const v of g.data) hist[v]++;
+  const pct = (p: number) => {
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= g.data.length * p) return v;
+    }
+    return 255;
+  };
+  return { paper: pct(0.6), ink: pct(0.005) };
+}
+
+/**
+ * Thickness (px) of the grid line crossing a cell edge. `at(i, j)` reads the
+ * darkness (0..1) at position i across the line and j along it. The ink run
+ * nearest the expected position is measured at several points along the
+ * middle of the edge; a low percentile ignores digits and circles that touch
+ * the line in places.
+ */
+function edgeThickness(at: (i: number, j: number) => number, center: number, j0: number, j1: number, reach: number): number {
+  const out: number[] = [];
+  const steps = 12;
+  for (let k = 0; k < steps; k++) {
+    const j = Math.round(j0 + ((j1 - j0) * (k + 0.5)) / steps);
+    // Darkest-enough pixel closest to the expected line position.
+    let seed = -1;
+    for (let d = 0; d <= reach && seed < 0; d++) {
+      for (const i of d ? [center - d, center + d] : [center]) {
+        if (at(i, j) > 0.5) {
+          seed = i;
+          break;
+        }
+      }
+    }
+    if (seed < 0) {
+      out.push(0);
+      continue;
+    }
+    let sum = 0;
+    for (let i = seed; at(i, j) > 0.2 && i >= center - reach * 2; i--) sum += at(i, j);
+    for (let i = seed + 1; at(i, j) > 0.2 && i <= center + reach * 2; i++) sum += at(i, j);
+    out.push(sum);
+  }
+  out.sort((a, b) => a - b);
+  return out[Math.floor(out.length * 0.25)];
+}
+
+/**
+ * Finds thick bars between cells (barred crosswords) by measuring every
+ * interior edge and splitting the thicknesses into thin and thick groups.
+ * Edges next to black cells are not lines and are skipped. Returns no bars
+ * unless the thick group is clearly thicker (normal grids have one width).
+ */
+export function detectBars(g: GridImage, lines: GridLines, black: boolean[][]): Bars {
+  const rows = lines.ys.length - 1;
+  const cols = lines.xs.length - 1;
+  const W = g.gray.width;
+  const H = g.gray.height;
+  const { paper, ink } = paperInk(g.gray);
+  const range = Math.max(1, paper - ink);
+  const dark = (x: number, y: number) =>
+    x < 0 || y < 0 || x >= W || y >= H ? 0 : Math.min(1, Math.max(0, (paper - g.gray.data[y * W + x]) / range));
+  const grid = <T>(v: T) => Array.from({ length: rows }, () => new Array<T>(cols).fill(v));
+  const rightPx = grid(NaN);
+  const bottomPx = grid(NaN);
+  const all: number[] = [];
+  const cw = W / cols;
+  const ch = H / rows;
+  if (paper - ink >= 60) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (black[r][c]) continue;
+        if (c + 1 < cols && !black[r][c + 1]) {
+          const x = Math.round(lines.xs[c + 1]);
+          const y0 = lines.ys[r] + (lines.ys[r + 1] - lines.ys[r]) * 0.15;
+          const y1 = lines.ys[r + 1] - (lines.ys[r + 1] - lines.ys[r]) * 0.15;
+          rightPx[r][c] = edgeThickness((i, j) => dark(i, j), x, y0, y1, Math.max(2, Math.round(cw * 0.12)));
+          all.push(rightPx[r][c]);
+        }
+        if (r + 1 < rows && !black[r + 1][c]) {
+          const y = Math.round(lines.ys[r + 1]);
+          const x0 = lines.xs[c] + (lines.xs[c + 1] - lines.xs[c]) * 0.15;
+          const x1 = lines.xs[c + 1] - (lines.xs[c + 1] - lines.xs[c]) * 0.15;
+          bottomPx[r][c] = edgeThickness((i, j) => dark(j, i), y, x0, x1, Math.max(2, Math.round(ch * 0.12)));
+          all.push(bottomPx[r][c]);
+        }
+      }
+    }
+  }
+  const limit = barThreshold(all, Math.min(cw, ch));
+  const isBar = (t: number) => limit !== null && t >= limit;
+  return {
+    right: rightPx.map((row) => row.map(isBar)),
+    bottom: bottomPx.map((row) => row.map(isBar)),
+    rightPx,
+    bottomPx,
+  };
+}
+
+/**
+ * Thickness from which an edge counts as a bar, or null if the edges don't
+ * fall into two clearly different groups. Splits the sorted values where
+ * the between-group variance is largest (Otsu in 1D).
+ */
+export function barThreshold(values: number[], cell: number): number | null {
+  const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (v.length < 4) return null;
+  const total = v.reduce((a, b) => a + b, 0);
+  let best = { score: -1, k: 0 };
+  let acc = 0;
+  for (let k = 1; k < v.length; k++) {
+    acc += v[k - 1];
+    if (v[k] === v[k - 1]) continue;
+    const m0 = acc / k;
+    const m1 = (total - acc) / (v.length - k);
+    const score = k * (v.length - k) * (m1 - m0) ** 2;
+    if (score > best.score) best = { score, k };
+  }
+  if (best.score < 0) return null;
+  const lo = v.slice(0, best.k);
+  const hi = v.slice(best.k);
+  const median = (a: number[]) => a[Math.floor(a.length / 2)];
+  const thin = median(lo);
+  const thick = median(hi);
+  // Clearly thicker, by a visible margin, and the groups don't blur together.
+  if (thick < thin * 1.7 || thick - thin < Math.max(1.5, cell * 0.02)) return null;
+  if (hi[0] - lo[lo.length - 1] < (thick - thin) * 0.25) return null;
+  // Bars are walls between some cells, never most edges.
+  if (hi.length > v.length * 0.6) return null;
+  return (thin + thick) / 2;
+}
+
 /** Rectified grid size to sample at: aim for ~`cellPx` pixels per cell. */
 export function warpSizeFor(q: Quad, cellPx: number, rows?: number, cols?: number) {
   const top = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);

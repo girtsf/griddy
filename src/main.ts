@@ -32,6 +32,7 @@ const detectBtn = $<HTMLButtonElement>('detect');
 const snapChk = $<HTMLInputElement>('snap');
 const snapBtn = $<HTMLButtonElement>('snap-now');
 const blackChk = $<HTMLInputElement>('detect-black');
+const barsChk = $<HTMLInputElement>('detect-bars');
 const numMode = $<HTMLSelectElement>('num-mode');
 const preview = $<HTMLDivElement>('preview');
 const blackText = $<HTMLInputElement>('black-text');
@@ -63,6 +64,9 @@ interface Edit {
   black?: boolean;
   number?: string;
   circled?: boolean;
+  /** Bar on this cell's right / bottom edge. */
+  barRight?: boolean;
+  barBottom?: boolean;
 }
 
 const state = {
@@ -90,6 +94,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('griddy-prefs') ?? '{}');
   if (typeof saved.snap === 'boolean') snapChk.checked = saved.snap;
   if (typeof saved.black === 'boolean') blackChk.checked = saved.black;
+  if (typeof saved.bars === 'boolean') barsChk.checked = saved.bars;
   if (typeof saved.mode === 'string') numMode.value = saved.mode;
   if (typeof saved.blackText === 'string') blackText.value = saved.blackText;
   if (typeof saved.circles === 'boolean') shadeCircles.checked = saved.circles;
@@ -103,6 +108,7 @@ function savePrefs() {
       JSON.stringify({
         snap: snapChk.checked,
         black: blackChk.checked,
+        bars: barsChk.checked,
         mode: numMode.value,
         blackText: blackText.value,
         circles: shadeCircles.checked,
@@ -404,6 +410,30 @@ function drawGridOverlay(ctx: CanvasRenderingContext2D, q: Quad, map: (p: Point)
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
+    // Bars.
+    ctx.strokeStyle = 'rgba(230, 80, 40, 0.9)';
+    ctx.lineWidth = lineWidth * 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let r = 0; r < a.rows; r++) {
+      for (let c = 0; c < a.cols; c++) {
+        const cell = cells[r][c];
+        if (cell.barRight) {
+          const a0 = pt(us[c + 1], vs[r]);
+          const a1 = pt(us[c + 1], vs[r + 1]);
+          ctx.moveTo(a0.x, a0.y);
+          ctx.lineTo(a1.x, a1.y);
+        }
+        if (cell.barBottom) {
+          const a0 = pt(us[c], vs[r + 1]);
+          const a1 = pt(us[c + 1], vs[r + 1]);
+          ctx.moveTo(a0.x, a0.y);
+          ctx.lineTo(a1.x, a1.y);
+        }
+      }
+    }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   }
   ctx.strokeStyle = accent;
   ctx.lineWidth = lineWidth * 2;
@@ -782,7 +812,8 @@ async function runAnalysis() {
     renderPreview();
     draw();
     const blacks = analysis.cells.flat().filter((c) => c.black).length;
-    setStatus(`${state.rows} × ${state.cols} grid, ${blacks} black squares.`);
+    const bars = analysis.cells.flat().reduce((n, c) => n + +c.barRight + +c.barBottom, 0);
+    setStatus(`${state.rows} × ${state.cols} grid, ${blacks} black squares${bars ? `, ${bars} bars` : ''}.`);
     maybeRunOcr();
   } catch (e) {
     console.error(e);
@@ -860,8 +891,32 @@ function effectiveCells(): (OutCell & { pending: boolean; edited: boolean })[][]
   const black = a.cells.map((row, r) =>
     row.map((cell, c) => state.edits.get(`${r},${c}`)?.black ?? (useBlack && cell.black)),
   );
+  const useBars = barsChk.checked;
+  const rows = a.rows;
+  const cols = a.cols;
+  // A bar is only meaningful between two open cells.
+  const bars = {
+    right: a.cells.map((row, r) =>
+      row.map(
+        (cell, c) =>
+          c + 1 < cols &&
+          !black[r][c] &&
+          !black[r][c + 1] &&
+          (state.edits.get(`${r},${c}`)?.barRight ?? (useBars && cell.barRight)),
+      ),
+    ),
+    bottom: a.cells.map((row, r) =>
+      row.map(
+        (cell, c) =>
+          r + 1 < rows &&
+          !black[r][c] &&
+          !black[r + 1][c] &&
+          (state.edits.get(`${r},${c}`)?.barBottom ?? (useBars && cell.barBottom)),
+      ),
+    ),
+  };
   const src = numberSource();
-  const std = src === 'standard' ? standardNumbering(black) : null;
+  const std = src === 'standard' ? standardNumbering(black, bars) : null;
   return a.cells.map((row, r) =>
     row.map((cell, c) => {
       const key = `${r},${c}`;
@@ -881,7 +936,15 @@ function effectiveCells(): (OutCell & { pending: boolean; edited: boolean })[][]
       }
       if (black[r][c]) number = '';
       const circled = !black[r][c] && (edit?.circled ?? cell.circled);
-      return { black: black[r][c], number, circled, pending, edited: edit?.number !== undefined };
+      return {
+        black: black[r][c],
+        number,
+        circled,
+        barRight: bars.right[r][c],
+        barBottom: bars.bottom[r][c],
+        pending,
+        edited: edit?.number !== undefined,
+      };
     }),
   );
 }
@@ -934,6 +997,13 @@ function renderPreview() {
       d.classList.toggle('edited', cell.edited);
       d.classList.toggle('circled', cell.circled);
       d.classList.toggle('sel', state.selected?.r === r && state.selected?.c === c);
+      // Bars: thick inset edges on both cells next to the bar.
+      const shadows: string[] = [];
+      if (cell.barRight) shadows.push('inset -2px 0 0 var(--bar)');
+      if (c > 0 && cells[r][c - 1].barRight) shadows.push('inset 2px 0 0 var(--bar)');
+      if (cell.barBottom) shadows.push('inset 0 -2px 0 var(--bar)');
+      if (r > 0 && cells[r - 1][c].barBottom) shadows.push('inset 0 2px 0 var(--bar)');
+      d.style.boxShadow = shadows.join(', ');
       d.firstElementChild!.textContent = cell.number;
     }
   }
@@ -948,6 +1018,20 @@ function cellFromEvent(e: Event): { r: number; c: number } | null {
 preview.addEventListener('click', (e) => {
   const rc = cellFromEvent(e);
   if (!rc) return;
+  if (e.shiftKey) {
+    // Shift+click toggles the bar on the nearest edge of the cell.
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pcell')!;
+    const b = el.getBoundingClientRect();
+    const fx = (e.clientX - b.left) / b.width;
+    const fy = (e.clientY - b.top) / b.height;
+    const side = [
+      { d: fx, dr: 0, dc: -1 },
+      { d: 1 - fx, dr: 0, dc: 1 },
+      { d: fy, dr: -1, dc: 0 },
+      { d: 1 - fy, dr: 1, dc: 0 },
+    ].sort((p, q) => p.d - q.d)[0];
+    toggleBar(rc.r, rc.c, side.dr, side.dc);
+  }
   state.selected = rc;
   state.keyTarget = 'cell';
   preview.focus();
@@ -955,6 +1039,7 @@ preview.addEventListener('click', (e) => {
 });
 
 preview.addEventListener('dblclick', (e) => {
+  if (e.shiftKey) return;
   const rc = cellFromEvent(e);
   if (rc) toggleBlack(rc.r, rc.c);
 });
@@ -969,6 +1054,18 @@ function editCell(r: number, c: number, change: Edit) {
 function toggleBlack(r: number, c: number) {
   const cur = effectiveCells()[r][c];
   editCell(r, c, { black: !cur.black });
+}
+
+/** Toggles the bar between (r, c) and its neighbour (r + dr, c + dc). */
+function toggleBar(r: number, c: number, dr: number, dc: number) {
+  // Bars are stored on the cell to the left of / above the edge.
+  const r0 = Math.min(r, r + dr);
+  const c0 = Math.min(c, c + dc);
+  const a = state.result?.analysis;
+  if (!a || r0 < 0 || c0 < 0 || r0 + Math.abs(dr) >= a.rows || c0 + Math.abs(dc) >= a.cols) return;
+  const cur = effectiveCells()[r0][c0];
+  if (dc) editCell(r0, c0, { barRight: !cur.barRight });
+  else editCell(r0, c0, { barBottom: !cur.barBottom });
 }
 
 preview.addEventListener('keydown', (e) => {
@@ -990,6 +1087,9 @@ preview.addEventListener('keydown', (e) => {
     toggleBlack(sel.r, sel.c);
   } else if (e.key === 'o' || e.key === 'O') {
     editCell(sel.r, sel.c, { circled: !cur.circled });
+  } else if (e.shiftKey && e.key.startsWith('Arrow')) {
+    const [dr, dc] = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key] ?? [0, 0];
+    toggleBar(sel.r, sel.c, dr, dc);
   } else if (e.key === 'ArrowLeft') move(0, -1);
   else if (e.key === 'ArrowRight') move(0, 1);
   else if (e.key === 'ArrowUp') move(-1, 0);
@@ -1050,11 +1150,13 @@ snapBtn.addEventListener('click', () => {
   scheduleAnalysis(0);
 });
 snapChk.addEventListener('change', savePrefs);
-blackChk.addEventListener('change', () => {
-  savePrefs();
-  renderPreview();
-  draw();
-});
+for (const chk of [blackChk, barsChk]) {
+  chk.addEventListener('change', () => {
+    savePrefs();
+    renderPreview();
+    draw();
+  });
+}
 numMode.addEventListener('change', () => {
   savePrefs();
   // Number edits made under another mode are kept (they are explicit fixes).
@@ -1125,6 +1227,7 @@ function exportCase(): string {
     `cols: ${state.cols}`,
     `numbers: ${numMode.value}`,
     `detect_black: ${blackChk.checked}`,
+    `detect_bars: ${barsChk.checked}`,
     `black_text: ${JSON.stringify(blackText.value || '#')}`,
     `shade_circles: ${shadeCircles.checked}`,
   ];

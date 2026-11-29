@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rectQuad, squareToQuad, invert3, applyH, type Quad } from '../src/geometry.ts';
-import { snapQuad, warpGrid, warpSizeFor, detectSize, findLines, analyzeCells } from '../src/analyze.ts';
+import { snapQuad, warpGrid, warpSizeFor, detectSize, findLines, analyzeCells, detectBars, barThreshold } from '../src/analyze.ts';
 import { synthGrid } from './synth.ts';
 
 const keys = (list: [number, number][]) => new Set(list.map(([r, c]) => `${r},${c}`));
@@ -102,6 +102,49 @@ test('places lines, black cells, circles and numbers', () => {
     }
   }
   assert.equal(cells[0][0].glyphs.length, 2);
+});
+
+test('finds thick bars between cells', () => {
+  const bars = new Set(['0,0|', '2,3|', '4,4_', '1,1_', '5,2|']);
+  const s = synthGrid({ rows: 7, cols: 7, cell: 44, line: 1.5, bars, numbers: keys([[0, 0], [2, 4]]) });
+  const q = snapQuad(s.img, rectQuad(s.x0 - 10, s.y0 - 10, s.x1 + 10, s.y1 + 10));
+  const { size } = analyze(q, s.img);
+  assert.deepEqual(size, { rows: 7, cols: 7 });
+  const sz = warpSizeFor(q, 90, 7, 7);
+  const g = warpGrid(s.img, q, sz.width, sz.height);
+  const lines = findLines(g, 7, 7);
+  const black = analyzeCells(g, lines).map((row) => row.map((c) => c.black));
+  const found = detectBars(g, lines, black);
+  const got = new Set<string>();
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      if (found.right[r][c]) got.add(`${r},${c}|`);
+      if (found.bottom[r][c]) got.add(`${r},${c}_`);
+    }
+  }
+  assert.deepEqual([...got].sort(), [...bars].sort());
+});
+
+test('a normal grid has no bars', () => {
+  const black = keys([
+    [0, 3],
+    [1, 3],
+    [4, 0],
+    [3, 3],
+  ]);
+  const s = synthGrid({ rows: 9, cols: 9, cell: 40, black, circles: keys([[2, 2]]), numbers: keys([[0, 0], [5, 5]]) });
+  const q = snapQuad(s.img, rectQuad(s.x0 - 10, s.y0 - 10, s.x1 + 10, s.y1 + 10));
+  const sz = warpSizeFor(q, 90, 9, 9);
+  const g = warpGrid(s.img, q, sz.width, sz.height);
+  const lines = findLines(g, 9, 9);
+  const found = detectBars(g, lines, analyzeCells(g, lines).map((row) => row.map((c) => c.black)));
+  assert.equal(found.right.flat().filter(Boolean).length + found.bottom.flat().filter(Boolean).length, 0);
+});
+
+test('bar threshold needs two clearly separated widths', () => {
+  assert.equal(barThreshold([2, 2.1, 1.9, 2.2, 2, 2.4, 1.8], 90), null);
+  assert.equal(barThreshold([2, 2.1, 1.9, 2.2, 2, 5.5, 5.2], 90), 3.75);
+  assert.equal(barThreshold([2, 2.1, 1.9, 2.2, 2, 2.9, 3.4], 90), null);
 });
 
 test('light grey shading is not mistaken for black', () => {

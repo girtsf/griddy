@@ -451,6 +451,7 @@ select {
   display: none;
 }
 .pcell {
+  --bar: #111;
   position: relative;
   background: #fff;
   color: #111;

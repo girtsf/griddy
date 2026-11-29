@@ -20,6 +20,9 @@ export function synthGrid(opts: {
   margin?: number;
   black?: Set<string>;
   circles?: Set<string>;
+  /** Thick bars on the right ("r,c|") or bottom ("r,c_") edge of a cell. */
+  bars?: Set<string>;
+  barWidth?: number;
   /** Cells that get a small "number" blob in the top-left corner. */
   numbers?: Set<string>;
   gray?: number;
@@ -61,6 +64,14 @@ export function synthGrid(opts: {
   }
   for (let k = 0; k <= cols; k++) fill(margin + k * cell - line / 2, margin, margin + k * cell + line / 2, margin + rows * cell);
   for (let k = 0; k <= rows; k++) fill(margin, margin + k * cell - line / 2, margin + cols * cell, margin + k * cell + line / 2);
+  const bw = opts.barWidth ?? 6;
+  for (const b of opts.bars ?? []) {
+    const [r, c] = b.slice(0, -1).split(',').map(Number);
+    const x = margin + c * cell;
+    const y = margin + r * cell;
+    if (b.endsWith('|')) fill(x + cell - bw / 2, y, x + cell + bw / 2, y + cell);
+    else fill(x, y + cell - bw / 2, x + cell, y + cell + bw / 2);
+  }
   const bx0 = margin - border / 2;
   const by0 = margin - border / 2;
   const bx1 = margin + cols * cell + border / 2;

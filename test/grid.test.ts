@@ -20,15 +20,42 @@ test('standard numbering follows across/down starts', () => {
   ]);
 });
 
+test('standard numbering treats bars as entry boundaries', () => {
+  const _ = false;
+  const black = [
+    [_, _, _],
+    [_, _, _],
+    [_, _, _],
+  ];
+  // Bar right of (0,0) splits the top row; bar below (0,2) splits the last column.
+  const right = [
+    [true, _, _],
+    [_, _, _],
+    [_, _, _],
+  ];
+  const bottom = [
+    [_, _, true],
+    [_, _, _],
+    [_, _, _],
+  ];
+  assert.deepEqual(standardNumbering(black, { right, bottom }), [
+    ['1', '2', ''],
+    ['3', '', '4'],
+    ['5', '', ''],
+  ]);
+});
+
+const cell = (black: boolean, number: string, circled = false): OutCell => ({
+  black,
+  number,
+  circled,
+  barRight: false,
+  barBottom: false,
+});
+
 const cells: OutCell[][] = [
-  [
-    { black: false, number: '1', circled: false },
-    { black: true, number: '', circled: false },
-  ],
-  [
-    { black: false, number: '', circled: true },
-    { black: false, number: '12', circled: false },
-  ],
+  [cell(false, '1'), cell(true, '')],
+  [cell(false, '', true), cell(false, '12')],
 ];
 
 test('TSV uses tabs/newlines and the black-cell marker', () => {
@@ -42,6 +69,22 @@ test('HTML fills black and circled cells', () => {
   assert.match(html, /background-color:#fde9a9/);
   assert.equal((html.match(/<tr>/g) ?? []).length, 2);
   assert.equal((html.match(/<td/g) ?? []).length, 4);
+});
+
+test('HTML draws bars as thick borders on both sides of the edge', () => {
+  const grid = [
+    [{ ...cell(false, '1'), barRight: true }, cell(false, '2')],
+    [{ ...cell(false, ''), barBottom: true }, cell(false, '')],
+    [cell(false, ''), cell(false, '')],
+  ];
+  const tds = toHTML(grid, { blackText: '', includeNumbers: true, circleFill: '' }).match(/<td style="[^"]*"/g)!;
+  assert.match(tds[0], /border-right:3px solid/);
+  assert.match(tds[1], /border-left:3px solid/);
+  assert.match(tds[2], /border-bottom:3px solid/);
+  assert.match(tds[4], /border-top:3px solid/);
+  assert.doesNotMatch(tds[3] + tds[5], /3px/);
+  // No bars: plain 1px borders only.
+  assert.doesNotMatch(toHTML(cells, { blackText: '', includeNumbers: true, circleFill: '' }), /3px/);
 });
 
 test('wide glyphs are split into digits; trust rules', () => {

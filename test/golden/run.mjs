@@ -24,6 +24,7 @@ const KEYS = new Set([
   'cols',
   'numbers',
   'detect_black',
+  'detect_bars',
   'black_text',
   'shade_circles',
   'timeout',
@@ -73,6 +74,7 @@ async function runCase(browser, url, { name, cfg, file }) {
     }
     await page.setChecked('#snap', cfg.snap ?? true);
     await page.setChecked('#detect-black', cfg.detect_black ?? true);
+    await page.setChecked('#detect-bars', cfg.detect_bars ?? true);
     await page.selectOption('#num-mode', cfg.numbers ?? 'auto');
     await page.fill('#black-text', cfg.black_text ?? '#');
     await page.setChecked('#shade-circles', cfg.shade_circles ?? true);

@@ -18,14 +18,17 @@ This was vibed into existence by robots.
    corner zooms in the side panel, or with the arrow keys (Shift = bigger steps).
    Ctrl/⌘+scroll zooms, scroll or Space/middle/right-drag pans.
 3. **Check the size**: rows × columns are auto-detected; edit them if needed.
-4. **Check the contents**: black squares are detected, along with circled cells.
+4. **Check the contents**: black squares are detected, along with circled cells
+   and, in barred grids, thick bars between cells.
    Numbers come from the PDF's text layer when it has one; otherwise they are
    read with OCR. You can also choose standard crossword numbering or none.
    Fix anything in the preview: click a cell, type digits, Backspace/Delete to
-   clear, Space (or double-click) to toggle black, `O` to toggle a circle.
+   clear, Space (or double-click) to toggle black, `O` to toggle a circle,
+   Shift+arrow (or Shift+click near an edge) to toggle a bar.
 5. **COPY**: the grid is copied both as tab-separated text and as an HTML
    table. Google Sheets uses the HTML, so black squares (and optionally circled
-   cells) keep their fill. You can also put a marker such as `#` in black cells.
+   cells) keep their fill and bars become thick cell borders. You can also put
+   a marker such as `#` in black cells.
 
 ## Development
 
@@ -74,6 +77,12 @@ Actions*.
   which most directions around the cell centre hit ink. Clue numbers are
   small connected components in the top-left of the cell, after the circle is
   masked out.
+- **Bars**: every interior edge between two white cells gets a thickness: the
+  width of the ink run across the line, measured at a dozen points along the
+  edge (a low percentile, so digits or circles touching the line don't count).
+  The thicknesses are split into two groups (1D Otsu); they only count as bars
+  when the thick group is clearly thicker (≥1.7×) and well separated, so normal
+  grids, with one line width, get none.
 - **Numbers**: when the PDF has a text layer, its digits are mapped into cells
   exactly. Otherwise each number is OCR'd as a single line with Tesseract,
   digits only. Readings that look wrong (digit count ≠ glyph count, leading
@@ -83,9 +92,8 @@ Actions*.
 
 ## Limitations / ideas
 
-- Only black-square grids for now. Barred grids (thick lines between cells)
-  would need a per-edge thickness measurement; `analyzeCells` is the place to
-  add it.
+- Bars only travel through the HTML clipboard flavour (as 3px borders); the
+  plain-text TSV has no way to show them.
 - Low-resolution screenshots (cells under ~35 px) give unreliable OCR, so check
   the preview.
 - Rebus or filled-in letters are ignored (only digits are read).

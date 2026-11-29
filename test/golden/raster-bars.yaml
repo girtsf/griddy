@@ -1,0 +1,7 @@
+# Barred grid (thick lines between some cells, no black squares) in an
+# embedded image, so numbers come from OCR. Sanitized copy of a real puzzle:
+# only the grid is original, all text is lorem ipsum.
+#
+# A rough rectangle dragged with the mouse; snapping and size detection do
+# the rest.
+select: [305, 95, 583, 373]

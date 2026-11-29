@@ -43,6 +43,7 @@ rows: 15                # optional; default: auto-detected
 cols: 15
 numbers: auto           # auto | ocr | text | standard | none   (default auto)
 detect_black: true      # default true
+detect_bars: true       # thick bars between cells (barred grids), default true
 snap: true              # snap a `select` rectangle to the border (default true)
 black_text: '#'         # text in black cells (default '#')
 shade_circles: true     # default true
