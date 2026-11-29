@@ -3,6 +3,10 @@
 Turn a crossword grid in a PDF (or a screenshot) into cells you can paste
 straight into Google Sheets. Everything runs in the browser: nothing is uploaded.
 
+## AI Disclosure
+
+This was vibed into existence by robots.
+
 ## Using it
 
 1. **Open a file**: drag and drop a PDF or image onto the page, paste one with
